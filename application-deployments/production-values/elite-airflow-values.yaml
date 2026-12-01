@@ -80,7 +80,7 @@ airflowVersion: "3.0.2"
 images:
   airflow:
     repository: 049417293525.dkr.ecr.eu-central-1.amazonaws.com/elite-airflow
-    tag: version-dd6af27178661718c71786c3e29007bd3e1679d0
+    tag: version-9d62353c8c9dd5a79e14b04da0db77cfd1a15531
 
     # Specifying digest takes precedence over tag.
     digest: ~
