@@ -4,7 +4,7 @@ metadata:
   name: airbyte
   namespace: argocd
   labels:
-    name: airbyte
+    name: ebs-csi-storage
   finalizers:
     - resources-finalizer.argocd.argoproj.io
   annotations:
