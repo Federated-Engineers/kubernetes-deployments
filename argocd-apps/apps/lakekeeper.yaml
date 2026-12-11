@@ -1,0 +1,31 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: 'lakekeeper-catalog'
+  namespace: argocd
+  labels:
+    name: 'lakekeeper-catalog'
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  annotations:  
+    argocd.argoproj.io/manifest-generate-paths: .
+spec:
+  project: default
+
+  source:
+    repoURL: https://github.com/Federated-Engineers/kubernetes-deployments.git
+    targetRevision: HEAD
+    path: 'application-deployments/charts/lakekeeper-iceberg-catalog'
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: iceberg
+    
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
+    - ApplyOutOfSyncOnly=true
