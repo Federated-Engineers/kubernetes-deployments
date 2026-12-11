@@ -1,0 +1,511 @@
+# Default values for trino.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+# -- Override resource names to avoid name conflicts when deploying multiple
+# releases in the same namespace.
+# @raw
+# Example:
+# ```yaml
+# coordinatorNameOverride: trino-coordinator-adhoc
+# workerNameOverride: trino-worker-adhoc
+# nameOverride: trino-adhoc
+# fullnameOverride: trino-adhoc
+# ```
+
+image:
+  repository: trinodb/trino
+  # -- Image tag, defaults to the Trino release version specified as `appVersion` from Chart.yaml
+  tag: "484"
+  # -- Optional digest value of the image specified as `sha256:abcd...`. A specified value overrides `tag`.
+  digest: ""
+  # -- When true, only the content in `repository` is used as image reference
+  useRepositoryAsSoleImageReference: false
+  pullPolicy: IfNotPresent
+
+
+server:
+  workers: 2
+  node:
+    # server.node.environment -- Supports templating with `tpl`.
+    environment: production
+    dataDir: /data/trino
+    pluginDir: /usr/lib/trino/plugin
+  log:
+    trino:
+      level: INFO
+  config:
+    path: /etc/trino
+    https:
+      enabled: false
+      port: 8443
+      keystore:
+        path: ""
+    # -- Trino supports multiple [authentication
+    # types](https://trino.io/docs/current/security/authentication-types.html):
+    # PASSWORD, CERTIFICATE, OAUTH2, JWT, KERBEROS, HEADER.
+    authenticationType: ""
+    query:
+      maxMemory: "2GB"
+
+  workerExtraConfig: ""
+  coordinatorExtraConfig: 
+  # server.autoscaling -- Configure [Horizontal Pod Autoscaling](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)
+  # for workers (`server.keda.enabled` must be `false`).
+   | 
+    web-ui.enabled=true
+    web-ui.authentication.type=FIXED
+    web-ui.user=architect
+
+headerAuthenticator: {}
+# headerAuthenticator -- [Header authenticator](https://trino.io/docs/current/develop/header-authenticator.html)
+# configuration. Required when `server.config.authenticationType` contains `HEADER`.
+# @raw
+# Provide the plugin configuration properties. The `header-authenticator.name` value must
+# match the name of the installed authenticator plugin.
+# ```yaml
+# headerAuthenticator:
+#   properties: |
+#     header-authenticator.name=my-header-authenticator
+#     header-authenticator.username-header=X-Authenticated-User
+# ```
+
+resourceGroups: {}
+# resourceGroups -- [Resource groups control](https://trino.io/docs/current/admin/resource-groups.html)
+# @raw
+# Set the type property to either:
+# * `configmap`, and provide the Resource groups file contents in `resourceGroupsConfig`,
+# * `properties`, and provide configuration properties in `properties`.
+# Properties example:
+# ```yaml
+#  type: properties
+#  properties: |
+#    resource-groups.configuration-manager=db
+#    resource-groups.config-db-url=jdbc:postgresql://trino-postgresql.postgresql.svc.cluster.local:3306/resource_groups
+#    resource-groups.config-db-user=username
+#    resource-groups.config-db-password=password
+# ```
+# Config map example:
+# ```yaml
+#  type: configmap
+#  # Resource groups file is mounted to /etc/trino/resource-groups/resource-groups.json
+#  resourceGroupsConfig: |-
+#      {
+#        "rootGroups": [
+#          {
+#            "name": "global",
+#            "softMemoryLimit": "80%",
+#            "hardConcurrencyLimit": 100,
+#            "maxQueued": 100,
+#            "schedulingPolicy": "fair",
+#            "jmxExport": true,
+#            "subGroups": [
+#              {
+#                "name": "admin",
+#                "softMemoryLimit": "30%",
+#                "hardConcurrencyLimit": 20,
+#                "maxQueued": 10
+#              },
+#              {
+#                "name": "finance_human_resources",
+#                "softMemoryLimit": "20%",
+#                "hardConcurrencyLimit": 15,
+#                "maxQueued": 10
+#              },
+#              {
+#                "name": "general",
+#                "softMemoryLimit": "30%",
+#                "hardConcurrencyLimit": 20,
+#                "maxQueued": 10
+#              },
+#              {
+#                "name": "readonly",
+#                "softMemoryLimit": "10%",
+#                "hardConcurrencyLimit": 5,
+#                "maxQueued": 5
+#              }
+#            ]
+#          }
+#        ],
+#        "selectors": [
+#          {
+#            "user": "admin",
+#            "group": "global.admin"
+#          },
+#          {
+#            "group": "finance|human_resources",
+#            "group": "global.finance_human_resources"
+#          },
+#          {
+#            "user": "alice",
+#            "group": "global.readonly"
+#          },
+#          {
+#            "group": "global.general"
+#          }
+#        ]
+#      }
+# ```
+
+
+catalogs:
+  iceberglakehouse: |
+    connector.name=iceberg
+    iceberg.catalog.type=rest
+    iceberg.rest-catalog.uri=http://localhost:8181/catalog/
+    iceberg.rest-catalog.warehouse=trino-lakehouse
+    s3.region=auto
+    fs.s3.enabled=true
+    s3.endpoint=https://t3.storage.dev
+#    iceberg.rest-catalog.vended-credentials-enabled=true
+#    s3.aws-access-key=
+#    s3.aws-secret-key=
+    
+  tpch: |
+    connector.name=tpch
+    tpch.splits-per-node=4
+  tpcds: |
+    connector.name=tpcds
+    tpcds.splits-per-node=4
+# catalogs -- Configure
+# [catalogs](https://trino.io/docs/current/installation/deployment.html#catalog-properties).
+# @raw
+# Example:
+# ```yaml
+#  objectstore: |
+#    connector.name=iceberg
+#    iceberg.catalog.type=glue
+#  jmx: |
+#    connector.name=memory
+#  memory: |
+#    connector.name=memory
+#    memory.max-data-per-node=128MB
+# ```
+# Supports templating with `tpl`.
+
+additionalCatalogs: {}
+# additionalCatalogs -- Deprecated, use `catalogs` instead. Configure additional
+# [catalogs](https://trino.io/docs/current/installation/deployment.html#catalog-properties).
+
+env: []
+# env -- additional environment variables added to every pod, specified as a list with explicit values
+# @raw
+# Example:
+# ```yaml
+#  - name: NAME
+#    value: "value"
+# ```
+
+envFrom: []
+# envFrom -- additional environment variables added to every pod, specified as a list of either `ConfigMap`
+# or `Secret` references
+# @raw
+# Example:
+# ```yaml
+#   - secretRef:
+#     name: extra-secret
+# ```
+
+
+# -- [Pod security context](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-pod) configuration.
+# To remove the default, set it to null (or `~`).
+securityContext:
+  runAsUser: 1000
+  runAsGroup: 1000
+
+# -- [Container security context](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-container) configuration.
+containerSecurityContext:
+  # -- Control whether a process can gain more privileges than its parent process.
+  allowPrivilegeEscalation: false
+  capabilities:
+    # -- A list of the Linux kernel capabilities that are dropped from every container. Valid values are listed in
+    # [the capabilities manual page](https://man7.org/linux/man-pages/man7/capabilities.7.html). Ensure # to remove
+    # the "CAP_" prefix which the kernel attaches to the names of permissions.
+    drop:
+      - ALL
+
+shareProcessNamespace:
+  coordinator: false
+  worker: false
+
+service:
+  annotations: {}
+  type: ClusterIP
+  port: 8080
+  # service.nodePort -- The port the service listens on the host, for the `NodePort` type. If not set, Kubernetes will
+  # [allocate a port
+  # automatically](https://kubernetes.io/docs/concepts/services-networking/service/#nodeport-custom-port).
+  nodePort: ""
+  appProtocols: {}
+  # service.appProtocols -- The [application
+  # protocol](https://kubernetes.io/docs/concepts/services-networking/service/#application-protocol) of a service
+  # port, keyed by the name of the port. A service mesh reads it to choose the protocol it speaks to the pods, which
+  # is what keeps an HTTP/2 client from being downgraded to HTTP/1.1. The names of the ports are `http`, `https`,
+  # `jmx-exporter`, and the `name` of every entry in `additionalExposedPorts`. There is no default, because the
+  # right value differs per port: `kubernetes.io/h2c` means cleartext HTTP/2, so it is wrong for a TLS port and for
+  # a port that does not speak HTTP at all.
+  # @raw
+  # Example
+  # ```yaml
+  # appProtocols:
+  #   http: kubernetes.io/h2c
+  #   https: https
+  # ```
+  loadBalancerSourceRanges: []
+  # service.loadBalancerSourceRanges -- The client address ranges allowed to reach the service, for the
+  # `LoadBalancer` type. The cloud provider turns them into the load balancer's own access rules, such as the
+  # security group of an AWS NLB. If empty or not set, the load balancer accepts traffic from anywhere.
+  # @raw
+  # Example
+  # ```yaml
+  # loadBalancerSourceRanges:
+  #   - 1.2.3.4/32
+  #   - 10.0.0.0/8
+  # ```
+  coordinator: {}
+  # service.coordinator -- Override service configurations for the coordinator service.
+  # @raw
+  # Example
+  # ```yaml
+  # coordinator:
+  #   type: LoadBalancer
+  #   annotations:
+  #     external-dns.alpha.kubernetes.io/hostname: trino.example.com
+  # ```
+  worker: {}
+  # service.worker -- Override service configurations for the worker service. The worker service is headless, so
+  # only the settings that apply to a headless service can be overridden. Setting any other one fails the
+  # rendering instead of being silently ignored.
+  # @raw
+  # Example
+  # ```yaml
+  # worker:
+  #   annotations:
+  #     consul.hashicorp.com/service-sync: "false"
+  # ```
+
+auth: {}
+# auth -- Available authentication methods.
+# @raw
+# Use username and password provided as a [password file](https://trino.io/docs/current/security/password-file.html#file-format):
+# ```yaml
+#  passwordAuth: "username:encrypted-password-with-htpasswd"
+# ```
+# Set the name of a secret containing this file in the password.db key
+# ```yaml
+#  passwordAuthSecret: "trino-password-authentication"
+# ```
+# Additionally, set [users' groups](https://trino.io/docs/current/security/group-file.html#file-format):
+# ```yaml
+#  refreshPeriod: 5s
+#  groups: "group_name:user_1,user_2,user_3"
+# ```
+# Set the name of a secret containing this file in the group.db key
+# ```yaml
+#  groupsAuthSecret: "trino-groups-authentication"
+# ```
+
+serviceAccount:
+  # -- Specifies whether a service account should be created
+  create: false
+  # -- The name of the service account to use.
+  # If not set and create is true, a name is generated using the fullname template
+  name: ""
+  # -- Annotations to add to the service account
+  annotations: {}
+
+coordinator:
+  deployment:
+    annotations: {}
+    progressDeadlineSeconds: 600
+    # coordinator.deployment.progressDeadlineSeconds -- The maximum time in seconds for a deployment to make progress before it
+    # is considered failed. The deployment controller continues to
+    # process failed deployments and a condition with a ProgressDeadlineExceeded
+    # reason is surfaced in the deployment status.
+
+    revisionHistoryLimit: 10
+    # coordinator.deployment.revisionHistoryLimit -- The number of old ReplicaSets to retain to allow rollback.
+
+    strategy: {}
+    # coordinator.deployment.strategy -- The deployment strategy to use to replace existing pods with new ones.
+
+  jvm:
+    maxHeapSize: "2G"
+    minHeapSize:
+    maxHeapPercent:
+    # coordinator.jvm.maxHeapPercent -- Alternative method of setting heap size as a percentage of container memory limits, which is recommended for better JVM ergonomics. `maxHeapSize` must be unset for this to work.
+    initialHeapPercent:
+    # coordinator.jvm.initialHeapPercent -- sets the starting heap size as a percentage of container memory limits.
+    #
+    # NOTE: to disable dynamic heap resizing when setting the size as a percent, add `-XX:MaxHeapFreeRatio=100` or `-XX:-UseAdaptiveSizePolicy` to `additionalJVMConfig`.
+    gcMethod:
+      type: "UseG1GC"
+      g1:
+        heapRegionSize: "32M"
+
+  config:
+    memory:
+      heapHeadroomPerNode: ""
+    nodeScheduler:
+      includeCoordinator: false
+      # coordinator.config.nodeScheduler.includeCoordinator -- Allows scheduling work on the coordinator so that a
+      # single machine can function as both coordinator and worker. For large clusters, processing work on the
+      # coordinator can negatively impact query performance because the machine's resources are not available for the
+      # critical coordinator tasks of scheduling, managing, and monitoring query execution.
+    query:
+      maxMemoryPerNode: "1GB"
+
+  additionalJVMConfig: []
+
+  additionalExposedPorts: {}
+  # coordinator.additionalExposedPorts -- Additional ports configured in the coordinator container and the service.
+  # @raw
+  # Example:
+  # ```yaml
+  #  https:
+  #    servicePort: 8443
+  #    name: https
+  #    port: 8443
+  #    nodePort: 30443
+  #    protocol: TCP
+  # ```
+
+  resources: {}
+  # coordinator.resources -- It is recommended not to specify default resources
+  # and to leave this as a conscious choice for the user. This also increases
+  # chances charts run on environments with little resources, such as Minikube.
+  # If you do want to specify resources, use the following example, and adjust
+  # it as necessary.
+  # @raw
+  # Example:
+  # ```yaml
+  #  limits:
+  #    cpu: 100m
+  #    memory: 128Mi
+  #  requests:
+  #    cpu: 100m
+  #    memory: 128Mi
+  # ```
+
+
+  terminationGracePeriodSeconds: 30
+
+  nodeSelector: {}
+
+  tolerations: []
+
+  affinity: {}
+
+  annotations: {}
+  # coordinator.annotations -- Annotations to add to the coordinator pod.
+  # @raw
+  # By default, the following annotations are added to the coordinator pod:
+  # - `checksum/access-control-config` - checksum of the coordinator access control config file;
+  # - `checksum/catalog-config` - checksum of the catalog config file;
+  # - `checksum/coordinator-config` - checksum of the coordinator config file.
+  # This allows for automatic rolling updates on configuration changes. This behaviour can be disabled by manually
+  # setting these annotations to fixed constants in the `coordinator.annotations` section.
+  # Example:
+  # ```yaml
+  #  annotations:
+  #    checksum/access-control-config: ""
+  #    checksum/catalog-config: ""
+  #    checksum/coordinator-config: ""
+  # ```
+
+  labels: {}
+
+
+worker:
+  deployment:
+    annotations: {}
+    progressDeadlineSeconds: 600
+    # worker.deployment.progressDeadlineSeconds -- The maximum time in seconds for a deployment to make progress before it
+    # is considered failed. The deployment controller continues to
+    # process failed deployments and a condition with a ProgressDeadlineExceeded
+    # reason is surfaced in the deployment status.
+
+    revisionHistoryLimit: 10
+    # worker.deployment.revisionHistoryLimit -- The number of old ReplicaSets to retain to allow rollback.
+
+    strategy: {}
+    # worker.deployment.strategy -- The deployment strategy to use to replace existing pods with new ones.
+
+  podDisruptionBudget: {}
+  # worker.podDisruptionBudget -- Worker [Pod Disruption
+  # Budget](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/#pod-disruption-budgets)
+  # configuration. The contents are rendered into the budget's `spec`, so any
+  # field the API supports can be set here. Nothing is created while this is
+  # empty.
+  # @raw
+  # ```yaml
+  # podDisruptionBudget:
+  #   # minAvailable and maxUnavailable are mutually exclusive
+  #   minAvailable: 1
+  # ```
+
+  jvm:
+    maxHeapSize: "4G"
+    minHeapSize:
+    maxHeapPercent:
+    # jvm.maxHeapPercent -- Alternative method of setting heap size as a percentage of container memory limits, which is recommended for better JVM ergonomics. `maxHeapSize` must be unset for this to work.
+    initialHeapPercent:
+    # jvm.initialHeapPercent -- sets the starting heap size as a percentage of container memory limits.
+    #
+    # NOTE: to disable dynamic heap resizing when setting the size as a percent, add `-XX:MaxHeapFreeRatio=100` or `-XX:-UseAdaptiveSizePolicy` to `additionalJVMConfig`.
+    gcMethod:
+      type: "UseG1GC"
+      g1:
+        heapRegionSize: "32M"
+
+  config:
+    memory:
+      heapHeadroomPerNode: ""
+    query:
+      maxMemoryPerNode: "1GB"
+
+  resources: {}
+  # worker.resources -- It is recommended not to specify default resources and
+  # to leave this as a conscious choice for the user. This also increases
+  # chances charts run on environments with little resources, such as Minikube.
+  # If you do want to specify resources, use the following example, and adjust
+  # it as necessary.
+  # @raw
+  # Example:
+  # ```yaml
+  #  limits:
+  #    cpu: 100m
+  #    memory: 128Mi
+  #  requests:
+  #    cpu: 100m
+  #    memory: 128Mi
+  # ```
+
+
+  terminationGracePeriodSeconds: 30
+
+
+  tolerations: []
+
+  affinity: {}
+
+
+  annotations: {}
+  # worker.annotations -- Annotations to add to the worker pods.
+  # @raw
+  # By default, the following annotations are added to the worker pods:
+  # - `checksum/access-control-config` - checksum of the worker access control config file;
+  # - `checksum/catalog-config` - checksum of the catalog config file;
+  # - `checksum/worker-config` - checksum of the worker config file.
+  # This allows for automatic rolling updates on configuration changes. This behaviour can be disabled by manually
+  # setting these annotations to fixed constants in the `worker.annotations` section.
+  # Example:
+  # ```yaml
+  #  annotations:
+  #    checksum/access-control-config: ""
+  #    checksum/catalog-config: ""
+  #    checksum/worker-config: ""
+  # ```
+
+  labels: {}
+
